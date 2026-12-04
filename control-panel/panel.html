@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Rocket League — Panel</title>
+  <link rel="stylesheet" href="panel.css">
+</head>
+<body>
+  <!-- BARRE DE STATUT SUPÉRIEURE -->
+  <header class="status-bar">
+    <div class="status-group">
+      <span id="server-dot" class="dot red"></span>
+      <span id="server-text" class="status-label">Disconnected</span>
+    </div>
+    <div class="status-group">
+      <span class="rl-icon"></span>
+      <span id="rl-text" class="status-muted">Rocket League : Déconnecté</span>
+      <span class="status-muted">Overlay: <a href="#" id="overlay-link">localhost:3000</a></span>
+    </div>
+    <div class="header-actions">
+      <!-- Bouton Mode Test supprimé -->
+      <button id="btn-reset-all" class="btn-danger">Reset All</button>
+    </div>
+  </header>
+
+  <!-- NAVIGATION DU PANEL ADRI1 OVERLAY -->
+  <nav class="tabs">
+    <button class="tab active" data-tab="rl">ROCKET LEAGUE — CONFIGURATION</button>
+    <button class="tab" data-tab="rosters">ÉQUIPES & JOUEURS</button>
+  </nav>
+
+  <!-- =========================================================================
+       ONGLET 1 : DASHBOARD GLOBAL (ADRI1 OVERLAY)
+       ========================================================================= -->
+
+  <div id="tab-rl" class="tab-view">
+    <main class="container">
+      <!-- SECTION ÉVÉNEMENT -->
+      <section class="card">
+        <div class="card-header"> EVENT (SAUVEGARDE AUTO)</div>
+        <label class="field-label">EVENT NAME</label>
+        <input type="text" id="event-name" class="text-input" placeholder="Entrez le nom du tournoi / événement...">
+      </section>
+
+      <!-- SECTION ÉQUIPES & FACECAMS VDO.NINJA -->
+      <section class="card">
+        <div class="card-header-row">
+          <div class="color-controls-row">
+            <label class="field-label-inline">Adversaire :</label>
+            <select id="opponent-color-select" class="select-small">
+              <option value="orange"> Orange (#FF6B2B)</option>
+              <option value="blue"> Bleu (#0066FF)</option>
+            </select>
+            <br>
+            <br>
+            <button id="btn-swap" class="btn-secondary">Swap Sides</button>
+          </div>
+        </div>
+
+        <div class="teams-grid">
+          <!-- CÔTÉ GAUCHE -->
+          <div class="team-box">
+            <div id="left-team-banner" class="team-banner">LEFT TEAM</div>
+            <div class="team-body">
+              <div class="logo-row">
+                <div class="logo-preview-wrap">
+                  <img id="blue-logo-preview" src="" alt="" class="logo-preview hidden">
+                  <span id="blue-logo-empty" class="logo-empty-text">NO LOGO</span>
+                </div>
+                <div class="logo-buttons">
+                  <button id="btn-blue-select" class="btn-small">Choisir Logo</button>
+                  <button id="btn-blue-clear" class="btn-small">Retirer Logo</button>
+                </div>
+              </div>
+              <label class="field-label">TEAM NAME</label>
+              <input type="text" id="blue-name" class="text-input" placeholder="Nom équipe gauche...">
+
+              <div class="goal-adjust-row">
+                <span class="field-label-inline">Buts manche :</span>
+                <div class="mini-counter">
+                  <button class="btn-mini" data-goal="blue-minus">−</button>
+                  <span id="blue-game-score" class="mini-num">0</span>
+                  <button class="btn-mini" data-goal="blue-plus">+</button>
+                </div>
+              </div>
+              <button id="btn-apply-blue" class="btn-apply">Enregistrer Équipe Gauche</button>
+            </div>
+          </div>
+
+          <!-- CÔTÉ DROIT -->
+          <div class="team-box">
+            <div id="right-team-banner" class="team-banner">RIGHT TEAM</div>
+            <div class="team-body">
+              <div class="logo-row">
+                <div class="logo-preview-wrap">
+                  <img id="orange-logo-preview" src="" alt="" class="logo-preview hidden">
+                  <span id="orange-logo-empty" class="logo-empty-text">NO LOGO</span>
+                </div>
+                <div class="logo-buttons">
+                  <button id="btn-orange-select" class="btn-small">Choisir Logo</button>
+                  <button id="btn-orange-clear" class="btn-small">Retirer Logo</button>
+                </div>
+              </div>
+              <label class="field-label">TEAM NAME</label>
+              <input type="text" id="orange-name" class="text-input" placeholder="Nom équipe droite...">
+
+              <div class="goal-adjust-row">
+                <span class="field-label-inline">Buts manche :</span>
+                <div class="mini-counter">
+                  <button class="btn-mini" data-goal="orange-minus">−</button>
+                  <span id="orange-game-score" class="mini-num">0</span>
+                  <button class="btn-mini" data-goal="orange-plus">+</button>
+                </div>
+              </div>
+              <button id="btn-apply-orange" class="btn-apply">Enregistrer Équipe Droite</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-header">ÉQUIPES ENREGISTRÉES — CHARGER DANS LE MATCH</div>
+        <p class="help-text">Choisis le côté à remplir pour chaque équipe sauvegardée.</p>
+        <div id="rl-saved-teams-list" class="saved-teams-list"></div>
+      </section>
+
+      <!-- SECTION SÉRIE & BEST OF -->
+      <section class="card">
+        <div class="card-header"> SERIES (REMPLISSAGE SYMÉTRIQUE EXTÉRIEUR  INTÉRIEUR)</div>
+        <div class="series-row">
+          <div class="series-score-col">
+            <span id="left-series-label" class="series-team-label">LEFT TEAM</span>
+            <div class="counter-control">
+              <button class="btn-circle" data-action="blue-minus">−</button>
+              <span id="blue-series-score" class="big-number">0</span>
+              <button class="btn-circle" data-action="blue-plus">+</button>
+            </div>
+          </div>
+
+          <div class="best-of-col">
+            <span class="field-label">BEST OF</span>
+            <div class="bo-options">
+              <label class="bo-radio"><input type="radio" name="bestof" value="1"><span>1</span></label>
+              <label class="bo-radio"><input type="radio" name="bestof" value="3"><span>3</span></label>
+              <label class="bo-radio"><input type="radio" name="bestof" value="5"><span>5</span></label>
+              <label class="bo-radio"><input type="radio" name="bestof" value="7"><span>7</span></label>
+            </div>
+          </div>
+
+          <div class="series-score-col">
+            <span id="right-series-label" class="series-team-label">RIGHT TEAM</span>
+            <div class="counter-control">
+              <button class="btn-circle" data-action="orange-minus">−</button>
+              <span id="orange-series-score" class="big-number">0</span>
+              <button class="btn-circle" data-action="orange-plus">+</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="win-triggers-row">
+          <button id="btn-win-left" class="btn-win">+1 Victoire Gauche</button>
+          <button id="btn-win-auto" class="btn-win-auto">Fin de Game (+1 & Scoreboard)</button>
+          <button id="btn-win-right" class="btn-win">+1 Victoire Droite</button>
+        </div>
+
+        <hr class="divider">
+
+        <div class="current-game-section">
+          <span class="field-label">CURRENT GAME & OVERTIME</span>
+          <div class="current-game-controls">
+            <div class="counter-control">
+              <button class="btn-circle" data-action="game-minus">−</button>
+              <span id="current-game-num" class="big-number">1</span>
+              <button class="btn-circle" data-action="game-plus">+</button>
+            </div>
+            <button id="btn-reset-game" class="btn-secondary">Reset to 1</button>
+            <button id="btn-toggle-ot" class="btn-ot">Overtime: OFF</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- CONTRÔLES DE VUE & SIMULATION DE BUT -->
+      <section class="card">
+        <div class="card-header"> OVERLAY VIEW</div>
+        <div class="view-buttons">
+          <button id="btn-view-scoreboard" class="btn-view">Show Scoreboard</button>
+          <button id="btn-test-mvp" class="btn-view">Tester le MVP (10 s)</button>
+          <button id="btn-view-hud" class="btn-view active-view">Return to HUD</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+
+
+<div id="tab-rosters" class="tab-view hidden"><main class="container">
+<section class="card"><div class="card-header">ENREGISTRER UNE ÉQUIPE</div><p class="help-text">Renseigne le nom, le logo, la couleur et les joueurs. Les pseudos détectés en jeu feront le lien automatiquement.</p>
+<div class="team-roster-form"><div class="team-roster-top"><label>Nom de l’équipe<input id="roster-team-name" class="text-input" placeholder="Équipe Suisse"></label><label>Couleur de l’équipe<div class="team-color-pair"><input id="roster-team-color" type="color" value="#0066ff"><input id="roster-team-color-hex" class="text-input team-hex" value="#0066FF" maxlength="7" placeholder="#XXXXXX"></div></label><div><label class="field-label">LOGO DE L’ÉQUIPE</label><div class="logo-row"><div class="logo-preview-wrap"><img id="roster-logo-preview" src="" alt="" class="logo-preview hidden"><span id="roster-logo-empty" class="logo-empty-text">NO LOGO</span></div><div class="logo-buttons"><button id="btn-roster-logo-select" class="btn-small">Importer un logo</button><button id="btn-roster-logo-clear" class="btn-small">Retirer</button></div></div></div></div>
+<div class="roster-player-fields"><div class="roster-player-field"><h3>Joueur 1</h3><label>Pseudo<input id="roster-player-name-0" class="text-input" placeholder="Pseudo en jeu"></label><label>Lien VDO.Ninja<input id="roster-player-vdo-0" class="text-input" type="url" placeholder="https://vdo.ninja/?view=..."></label><div class="roster-photo-row"><img id="roster-player-preview-0" class="roster-player-preview hidden" alt=""><button class="btn-small" data-roster-photo="0">Importer une photo</button><button class="btn-small" data-roster-photo-clear="0">Retirer photo</button></div></div><div class="roster-player-field"><h3>Joueur 2</h3><label>Pseudo<input id="roster-player-name-1" class="text-input" placeholder="Pseudo en jeu"></label><label>Lien VDO.Ninja<input id="roster-player-vdo-1" class="text-input" type="url" placeholder="https://vdo.ninja/?view=..."></label><div class="roster-photo-row"><img id="roster-player-preview-1" class="roster-player-preview hidden" alt=""><button class="btn-small" data-roster-photo="1">Importer une photo</button><button class="btn-small" data-roster-photo-clear="1">Retirer photo</button></div></div><div class="roster-player-field"><h3>Joueur 3</h3><label>Pseudo<input id="roster-player-name-2" class="text-input" placeholder="Pseudo en jeu"></label><label>Lien VDO.Ninja<input id="roster-player-vdo-2" class="text-input" type="url" placeholder="https://vdo.ninja/?view=..."></label><div class="roster-photo-row"><img id="roster-player-preview-2" class="roster-player-preview hidden" alt=""><button class="btn-small" data-roster-photo="2">Importer une photo</button><button class="btn-small" data-roster-photo-clear="2">Retirer photo</button></div></div></div>
+<div class="roster-form-actions"><button id="btn-roster-save" class="btn-apply">Enregistrer l’équipe</button><button id="btn-roster-cancel" class="btn-secondary hidden">Annuler la modification</button></div></div></section>
+<section class="card"><div class="card-header">MES ÉQUIPES</div><div id="saved-teams-list" class="saved-teams-list"></div></section>
+      <!-- JOUEURS : PHOTO DE BUT + WEBCAM VDO.NINJA (POV) -->
+      <section class="card">
+        <div class="card-header"> JOUEURS</div>
+
+        <div class="rl-player-form">
+          <div class="rl-player-pick">
+            <div style="flex: 1;">
+              <label class="field-label">JOUEUR CONNECTÉ À LA GAME</label>
+              <select id="rl-player-select" class="select-small" style="width:100%;">
+                <option value="">-- Aucun joueur détecté (lance une game) --</option>
+              </select>
+            </div>
+            <div style="flex: 1;">
+              <label class="field-label">OU PSEUDO MANUEL (EXACT)</label>
+              <input type="text" id="rl-player-name" class="text-input" placeholder="Pseudo tel qu'affiché en jeu...">
+            </div>
+          </div>
+
+          <div class="logo-row" style="justify-content: flex-start;">
+            <div class="logo-preview-wrap" style="width: 84px; height: 84px; border-radius: 12px;">
+              <img id="rl-player-preview" src="" alt="" class="logo-preview hidden" style="border-radius: 12px; object-fit: cover; width: 100%; height: 100%;">
+              <span id="rl-player-empty" class="logo-empty-text">PHOTO<br>(OPTION)</span>
+            </div>
+            <div class="logo-buttons">
+              <button id="btn-rl-player-img-select" class="btn-small">Choisir Photo</button>
+              <button id="btn-rl-player-img-clear" class="btn-small">Retirer Photo</button>
+            </div>
+          </div>
+
+          <div>
+            <label class="field-label">LIEN VDO.NINJA</label>
+            <input type="text" id="rl-player-vdo" class="text-input" placeholder="https://vdo.ninja/?view=...">
+          </div>
+
+          <button id="btn-rl-player-save" class="btn-apply">Enregistrer / Affecter au joueur</button>
+        </div>
+
+        <div id="rl-player-list" class="player-profile-list"></div>
+      </section>
+
+</main></div>
+<footer class="panel-footer">
+    Rocket League Overlay
+  </footer>
+
+  <script src="http://localhost:3000/socket.io/socket.io.js"></script>
+  <script src="panel.js"></script>
+</body>
+</html>

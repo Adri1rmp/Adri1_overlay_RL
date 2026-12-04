@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Adri1 overlay — Overlay OBS (1920x1080)</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="overlay-canvas">
+
+    <!-- ==========================================
+         WRAPPER ROCKET LEAGUE (100% INTACT)
+         ========================================== -->
+    <div id="rl-module-wrapper">
+      <!-- BANNIÈRE SUPÉRIEURE MODERNE (100% CODE CSS) -->
+      <header id="top-header">
+        <div id="event-banner" class="hidden"></div>
+
+        <div id="main-scorebug">
+          <div class="team-logo-box left-logo-box">
+            <img id="hud-blue-logo" src="" alt="" class="hidden">
+            <span id="hud-blue-initials" class="logo-initials"></span>
+          </div>
+          <div class="team-name-box left-name-box">
+            <span id="hud-blue-name"></span>
+          </div>
+          <div class="team-score-box left-score-box" id="hud-blue-score">0</div>
+
+          <!-- Centre : Chronomètre + Mention OVERTIME en dessous quand actif -->
+          <div id="center-clock-box">
+            <div id="hud-clock-wrap">
+              <div id="hud-clock">5:00</div>
+              <div id="overtime-label" class="hidden">OVERTIME</div>
+            </div>
+            <div id="sb-game-info" class="hidden">
+              <div id="sb-game-num">GAME 1</div>
+              <div id="sb-bo-label">BEST OF 5</div>
+            </div>
+          </div>
+
+          <div class="team-score-box right-score-box" id="hud-orange-score">0</div>
+          <div class="team-name-box right-name-box">
+            <span id="hud-orange-name"></span>
+          </div>
+          <div class="team-logo-box right-logo-box">
+            <img id="hud-orange-logo" src="" alt="" class="hidden">
+            <span id="hud-orange-initials" class="logo-initials"></span>
+          </div>
+        </div>
+
+        <!-- Sous-barre : Indicateurs de série symétriques (Extérieur -> Intérieur) -->
+        <div id="sub-scorebug">
+          <div id="blue-series-pips" class="series-pips left-pips"></div>
+          <div id="hud-game-subtitle">GAME 1 | BEST OF 5</div>
+          <div id="orange-series-pips" class="series-pips right-pips"></div>
+        </div>
+      </header>
+
+      <!-- VUE 1 : HUD EN JEU (MATCH HUD + FACECAMS) -->
+      <main id="view-hud">
+        <!-- Barres de boost latérales -->
+        <aside id="left-boost-panel" class="team-boost-panel"></aside>
+        <aside id="right-boost-panel" class="team-boost-panel"></aside>
+
+        <!-- FACECAM GAUCHE (VDO.Ninja ou Logo grand format sur fond couleur équipe) -->
+        <section id="left-facecam-box" class="facecam-box left-cam hidden">
+          <iframe id="left-facecam-iframe" class="facecam-iframe hidden" allow="autoplay; camera; microphone; fullscreen; picture-in-picture"></iframe>
+          <div id="left-facecam-fallback" class="facecam-fallback">
+            <img id="left-facecam-logo" src="" alt="" class="hidden">
+            <span id="left-facecam-initials" class="facecam-fallback-initials"></span>
+          </div>
+          <div class="facecam-tag" id="left-facecam-tag"></div>
+        </section>
+
+        <!-- FACECAM DROITE (VDO.Ninja ou Logo grand format sur fond couleur équipe) -->
+        <section id="right-facecam-box" class="facecam-box right-cam hidden">
+          <iframe id="right-facecam-iframe" class="facecam-iframe hidden" allow="autoplay; camera; microphone; fullscreen; picture-in-picture"></iframe>
+          <div id="right-facecam-fallback" class="facecam-fallback">
+            <img id="right-facecam-logo" src="" alt="" class="hidden">
+            <span id="right-facecam-initials" class="facecam-fallback-initials"></span>
+          </div>
+          <div class="facecam-tag" id="right-facecam-tag"></div>
+        </section>
+
+        <!-- Carte du joueur suivi (Bottom Left) -->
+        <section id="spectated-player-card" class="hidden">
+          <div id="spec-name-box"></div>
+          <div id="spec-stats-row">
+            <div class="spec-stat"><span id="spec-score" class="val">0</span> <span class="lbl">SCORE</span></div>
+            <div class="spec-stat"><span id="spec-goals" class="val">0</span> <span class="lbl">GOALS</span></div>
+            <div class="spec-stat"><span id="spec-shots" class="val">0</span> <span class="lbl">SHOTS</span></div>
+            <div class="spec-stat"><span id="spec-assists" class="val">0</span> <span class="lbl">ASST</span></div>
+            <div class="spec-stat"><span id="spec-saves" class="val">0</span> <span class="lbl">SAVES</span></div>
+          </div>
+        </section>
+
+        <!-- Facecam POV : webcam VDO.Ninja du joueur suivi (iframes ajoutées par overlay.js) -->
+        <section id="spectated-facecam-box" class="cam-off"></section>
+
+        <!-- Cadran circulaire de Boost (Bottom Right) -->
+        <section id="boost-dial-container" class="hidden">
+          <svg class="boost-svg" viewBox="0 0 220 220">
+            <circle class="boost-outer-ring" cx="110" cy="110" r="98" />
+            <circle class="boost-inner-bg" cx="110" cy="110" r="84" />
+            <circle class="boost-track" cx="110" cy="110" r="84" />
+            <circle id="boost-arc" class="boost-progress" cx="110" cy="110" r="84" />
+          </svg>
+          <div class="boost-center-content">
+            <div id="boost-numeric">0</div>
+            <div class="boost-unit">BOOST</div>
+          </div>
+        </section>
+      </main>
+
+      <!-- VUE SPÉCIALE : OVERLAY DE BUT & REPLAY -->
+      <section id="view-goal-overlay" class="hidden">
+        <div id="goal-screen-glow"></div>
+
+        <div id="replay-badge">
+          <span class="replay-dot"></span> GOAL REPLAY
+        </div>
+
+        <div id="goal-banner-card">
+          <div id="goal-logo-box">
+            <img id="goal-team-logo" src="" alt="" class="hidden">
+            <span id="goal-team-initials" class="logo-initials"></span>
+          </div>
+
+          <div id="goal-main-info">
+            <div id="goal-title-tag">GOAL ! — <span id="goal-team-name"></span></div>
+            <div id="goal-scorer-name"></div>
+          </div>
+
+          <div id="goal-stats-box">
+            <div class="goal-stat-item">
+              <span class="goal-stat-label">GOAL SPEED</span>
+              <span id="goal-speed-val" class="goal-stat-value">0 KM/H</span>
+            </div>
+            <div id="goal-assist-row" class="goal-stat-item">
+              <span class="goal-stat-label">ASSIST BY</span>
+              <span id="goal-assist-val" class="goal-stat-value"></span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VUE MVP : MVP de la game pendant 4 s avant le scoreboard -->
+      <section id="view-mvp" class="hidden">
+        <div id="mvp-backdrop"></div>
+        <div id="mvp-card">
+          <div id="mvp-photo-box">
+            <img id="mvp-photo" src="" alt="" class="hidden">
+            <span id="mvp-initials" class="logo-initials"></span>
+          </div>
+          <div id="mvp-info">
+            <div id="mvp-tag">MVP</div>
+            <div id="mvp-name"></div>
+            <div id="mvp-team"></div>
+            <div id="mvp-stats">
+              <div class="mvp-stat"><span id="mvp-score" class="mvp-val">0</span><span class="mvp-lbl">SCORE</span></div>
+              <div class="mvp-stat"><span id="mvp-goals" class="mvp-val">0</span><span class="mvp-lbl">GOALS</span></div>
+              <div class="mvp-stat"><span id="mvp-assists" class="mvp-val">0</span><span class="mvp-lbl">ASSISTS</span></div>
+              <div class="mvp-stat"><span id="mvp-saves" class="mvp-val">0</span><span class="mvp-lbl">SAVES</span></div>
+              <div class="mvp-stat"><span id="mvp-shots" class="mvp-val">0</span><span class="mvp-lbl">SHOTS</span></div>
+              <div class="mvp-stat"><span id="mvp-demos" class="mvp-val">0</span><span class="mvp-lbl">DEMOS</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VUE 2 : TABLEAU DES SCORES (SCOREBOARD) -->
+      <main id="view-scoreboard" class="hidden">
+        <div id="scoreboard-panel">
+          <div class="sb-header-row">
+            <div id="sb-blue-names" class="sb-players-header blue-border"></div>
+            <div class="sb-center-spacer">STATISTICS</div>
+            <div id="sb-orange-names" class="sb-players-header orange-border"></div>
+          </div>
+          <div id="sb-stats-body"></div>
+        </div>
+      </main>
+    </div>
+
+
+
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="overlay.js"></script>
+</body>
+</html>
