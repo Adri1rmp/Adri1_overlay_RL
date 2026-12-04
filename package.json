@@ -33,6 +33,12 @@
       "public/index.html",
       "public/style.css",
       "public/overlay.js"
+    ],
+    "extraResources": [
+      {
+        "from": "scripts/configure-stats-api.ps1",
+        "to": "configure-stats-api.ps1"
+      }
     ]
   }
 }

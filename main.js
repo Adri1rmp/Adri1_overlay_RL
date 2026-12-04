@@ -1,6 +1,7 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, nativeImage } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const { execFile } = require('child_process');
 const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
@@ -509,6 +510,204 @@ function stopMockSimulation() {
   io.emit('state_update', appState);
 }
 
+const RL_STATS_SECTION = '[TAGame.MatchStatsExporter_TA]';
+const RL_STATS_PROMPT_MARKER = 'rl-stats-api-setup-deferred';
+
+function getRocketLeagueRoots() {
+  const roots = new Set([
+    'C:\\Program Files\\Epic Games\\rocketleague',
+    'C:\\Program Files (x86)\\Steam\\steamapps\\common\\rocketleague',
+    'C:\\Program Files\\Steam\\steamapps\\common\\rocketleague'
+  ]);
+  const steamRoots = new Set(['C:\\Program Files (x86)\\Steam', 'C:\\Program Files\\Steam']);
+  if (process.env['ProgramFiles(x86)']) steamRoots.add(path.join(process.env['ProgramFiles(x86)'], 'Steam'));
+  if (process.env.ProgramFiles) steamRoots.add(path.join(process.env.ProgramFiles, 'Steam'));
+
+  for (const steamRoot of steamRoots) {
+    const librariesFile = path.join(steamRoot, 'steamapps', 'libraryfolders.vdf');
+    try {
+      const data = fs.readFileSync(librariesFile, 'utf8');
+      for (const match of data.matchAll(/"path"\s+"([^"]+)"/gi)) {
+        roots.add(path.join(match[1].replace(/\\\\/g, '\\'), 'steamapps', 'common', 'rocketleague'));
+      }
+    } catch (error) { /* Steam n'est pas installé dans ce dossier. */ }
+  }
+
+  const manifestsDir = path.join(process.env.ProgramData || 'C:\\ProgramData', 'Epic', 'EpicGamesLauncher', 'Data', 'Manifests');
+  try {
+    for (const filename of fs.readdirSync(manifestsDir).filter((name) => name.toLowerCase().endsWith('.item'))) {
+      try {
+        const manifest = JSON.parse(fs.readFileSync(path.join(manifestsDir, filename), 'utf8'));
+        if (/rocket league/i.test(String(manifest.DisplayName || '')) || manifest.AppName === 'Sugar') {
+          if (manifest.InstallLocation) roots.add(manifest.InstallLocation);
+        }
+      } catch (error) { /* Ignore les manifestes invalides. */ }
+    }
+  } catch (error) { /* Epic Games Launcher n'est pas installé. */ }
+  return Array.from(roots);
+}
+
+function findRocketLeagueStatsApiFiles() {
+  const files = new Set();
+  for (const root of getRocketLeagueRoots()) {
+    const configDir = path.join(root, 'TAGame', 'Config');
+    const preferred = path.join(configDir, 'TAStatsAPI.ini');
+    const fallback = path.join(configDir, 'DefaultStatsAPI.ini');
+    if (fs.existsSync(preferred)) files.add(preferred);
+    else if (fs.existsSync(fallback)) files.add(fallback);
+  }
+  return Array.from(files);
+}
+
+function isRocketLeagueStatsApiConfigured(targetPath) {
+  try {
+    const lines = fs.readFileSync(targetPath, 'utf8').split(/\r\n|\n|\r/);
+    let inSection = false;
+    const values = {};
+    for (const line of lines) {
+      if (/^\s*\[[^\]]+\]\s*$/.test(line)) {
+        inSection = line.trim().toLowerCase() === RL_STATS_SECTION.toLowerCase();
+        continue;
+      }
+      if (!inSection) continue;
+      const match = line.match(/^\s*(Port|WebPort|PacketSendRate)\s*=\s*(\S+)/i);
+      if (match) values[match[1].toLowerCase()] = match[2];
+    }
+    return values.port === '49123' && values.webport === '49124' && values.packetsendrate === '30';
+  } catch (error) {
+    return false;
+  }
+}
+
+function findStatsApiFileInFolder(folder) {
+  const folderName = path.basename(folder).toLowerCase();
+  const configDir = folderName === 'config' ? folder : folderName === 'tagame' ? path.join(folder, 'Config') : path.join(folder, 'TAGame', 'Config');
+  const preferred = path.join(configDir, 'TAStatsAPI.ini');
+  const fallback = path.join(configDir, 'DefaultStatsAPI.ini');
+  if (fs.existsSync(preferred)) return preferred;
+  if (fs.existsSync(fallback)) return fallback;
+  return null;
+}
+
+async function chooseStatsApiFile() {
+  const selection = await dialog.showOpenDialog(mainWindow, {
+    title: 'Choisis le dossier d’installation de Rocket League',
+    buttonLabel: 'Choisir ce dossier',
+    properties: ['openDirectory']
+  });
+  if (selection.canceled || !selection.filePaths.length) return null;
+  return findStatsApiFileInFolder(selection.filePaths[0]);
+}
+
+function runElevatedStatsApiConfigurator(targetPath) {
+  return new Promise((resolve, reject) => {
+    const scriptPath = app.isPackaged
+      ? path.join(process.resourcesPath, 'configure-stats-api.ps1')
+      : path.join(__dirname, 'scripts', 'configure-stats-api.ps1');
+    if (!fs.existsSync(scriptPath)) {
+      reject(new Error('Le script de configuration est introuvable.'));
+      return;
+    }
+    const resultPath = path.join(app.getPath('userData'), 'rl-stats-api-config-result-' + Date.now() + '.json');
+    const payload = Buffer.from(JSON.stringify([scriptPath, targetPath, resultPath]), 'utf16le').toString('base64');
+    const command = "$p = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('" + payload + "')) | ConvertFrom-Json; $args = '-NoProfile -ExecutionPolicy Bypass -File \"' + $p[0] + '\" -TargetPath \"' + $p[1] + '\" -ResultPath \"' + $p[2] + '\"'; $child = Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList $args -Wait -PassThru; exit $child.ExitCode";
+    execFile('powershell.exe', ['-NoProfile', '-Command', command], { windowsHide: true }, (error) => {
+      if (error) {
+        reject(new Error('La configuration a été annulée ou refusée dans la fenêtre de sécurité Windows.'));
+        return;
+      }
+      try {
+        const result = JSON.parse(fs.readFileSync(resultPath, 'utf8'));
+        fs.unlinkSync(resultPath);
+        if (!isRocketLeagueStatsApiConfigured(targetPath)) {
+          reject(new Error('Le fichier n’a pas été configuré correctement.'));
+          return;
+        }
+        resolve(result);
+      } catch (readError) {
+        reject(new Error('Windows n’a pas confirmé la configuration. Tu peux réessayer avec le bouton « Configurer Stats API ».'));
+      }
+    });
+  });
+}
+
+async function configureRocketLeagueStatsApi(targetPath, { confirmed = false } = {}) {
+  if (!targetPath) {
+    const detected = findRocketLeagueStatsApiFiles();
+    targetPath = detected.length === 1 ? detected[0] : await chooseStatsApiFile();
+  }
+  if (!targetPath) {
+    await dialog.showMessageBox(mainWindow, {
+      type: 'info',
+      title: 'Rocket League introuvable',
+      message: 'Je n’ai pas trouvé le fichier TAStatsAPI.ini ou DefaultStatsAPI.ini.',
+      detail: 'Choisis le dossier d’installation de Rocket League avec le bouton « Configurer Stats API ». Le jeu doit être fermé pendant la modification.'
+    });
+    return { success: false, status: 'not-found' };
+  }
+  if (!fs.existsSync(targetPath)) {
+    await dialog.showMessageBox(mainWindow, { type: 'error', title: 'Fichier introuvable', message: 'Le fichier de configuration Rocket League n’existe plus à cet emplacement.', detail: targetPath });
+    return { success: false, status: 'not-found' };
+  }
+  if (isRocketLeagueStatsApiConfigured(targetPath)) {
+    if (!confirmed) await dialog.showMessageBox(mainWindow, { type: 'info', title: 'Stats API déjà configurée', message: 'Rocket League est déjà configuré pour l’overlay.', detail: targetPath });
+    return { success: true, status: 'already-configured' };
+  }
+  if (!confirmed) {
+    const confirmation = await dialog.showMessageBox(mainWindow, {
+      type: 'warning',
+      title: 'Configurer la Stats API',
+      message: 'L’application va activer l’envoi des statistiques Rocket League.',
+      detail: 'Elle règlera Port=49123, WebPort=49124 et PacketSendRate=30. Une copie de sauvegarde sera créée à côté du fichier. Ferme Rocket League maintenant; Windows pourra demander une autorisation administrateur.\n\n' + targetPath,
+      buttons: ['Configurer maintenant', 'Plus tard'],
+      defaultId: 0,
+      cancelId: 1,
+      noLink: true
+    });
+    if (confirmation.response !== 0) return { success: false, status: 'cancelled' };
+  }
+  try {
+    const result = await runElevatedStatsApiConfigurator(targetPath);
+    await dialog.showMessageBox(mainWindow, {
+      type: 'info',
+      title: 'Configuration terminée',
+      message: 'La Stats API de Rocket League est prête pour l’overlay.',
+      detail: 'Sauvegarde créée : ' + result.backupPath + '\nRedémarre Rocket League pour appliquer la configuration.'
+    });
+    return { success: true, status: 'configured' };
+  } catch (error) {
+    await dialog.showMessageBox(mainWindow, {
+      type: 'warning',
+      title: 'Configuration non terminée',
+      message: error.message,
+      detail: 'Tu peux réessayer avec le bouton « Configurer Stats API ».'
+    });
+    return { success: false, status: 'failed', message: error.message };
+  }
+}
+
+async function offerAutomaticStatsApiSetup() {
+  const marker = path.join(app.getPath('userData'), RL_STATS_PROMPT_MARKER);
+  if (fs.existsSync(marker)) return;
+  const targets = findRocketLeagueStatsApiFiles();
+  if (targets.length !== 1 || isRocketLeagueStatsApiConfigured(targets[0])) return;
+  const answer = await dialog.showMessageBox(mainWindow, {
+    type: 'info',
+    title: 'Terminer la configuration Rocket League',
+    message: 'Rocket League peut être configuré automatiquement pour envoyer ses statistiques à l’overlay.',
+    detail: 'Une sauvegarde sera créée avant la modification. Ferme le jeu; Windows pourra afficher une demande d’autorisation administrateur.',
+    buttons: ['Configurer maintenant', 'Plus tard'],
+    defaultId: 0,
+    cancelId: 1,
+    noLink: true
+  });
+  if (answer.response !== 0) {
+    fs.writeFileSync(marker, new Date().toISOString(), 'utf8');
+    return;
+  }
+  await configureRocketLeagueStatsApi(targets[0], { confirmed: true });
+}
+
 // --- FENÊTRE ELECTRON ---
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -528,6 +727,7 @@ function createWindow() {
   mainWindow.loadFile(path.join(__dirname, 'control-panel', 'panel.html'));
 }
 
+ipcMain.handle('configure-rl-stats-api', async () => configureRocketLeagueStatsApi());
 ipcMain.handle('select-logo', async (event, teamSide) => {
   const result = await dialog.showOpenDialog(mainWindow, {
     title: `Sélectionner le logo (${teamSide === 'blue' ? 'Équipe Gauche' : 'Équipe Droite'})`,
@@ -579,6 +779,9 @@ app.whenReady().then(() => {
   loadSavedSession();
   require('./server').start(__dirname); // ouvre le serveur WebSocket sur le port 3001
   createWindow();
+  mainWindow.webContents.once('did-finish-load', () => {
+    offerAutomaticStatsApiSetup().catch((error) => console.error('[RL] Configuration automatique:', error.message));
+  });
 });
 
 app.on('window-all-closed', () => {

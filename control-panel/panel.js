@@ -9,6 +9,11 @@ try { ipcRenderer = require('electron').ipcRenderer; } catch (e) {}
 function el(id) { return document.getElementById(id); }
 function on(id, evt, fn) { const e = el(id); if (e) e.addEventListener(evt, fn); }
 
+on('btn-configure-stats-api', 'click', async () => {
+  if (!ipcRenderer) return;
+  await ipcRenderer.invoke('configure-rl-stats-api');
+});
+
 function send(type, data) {
   if (ws && ws.readyState === WebSocket.OPEN) {
     ws.send(JSON.stringify({ type, data: data || {} }));
