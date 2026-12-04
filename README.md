@@ -1,5 +1,7 @@
 # Rocket League Overlay
 
+<img src="assets/ADRI1-Photoroom.png" alt="Logo Adri1" width="220">
+
 Projet Rocket League indépendant. L’installateur Windows se génère avec `npm run build` et sort dans `dist/Rocket League Overlay Setup 3.0.0.exe`. Le projet Fortnite est dans `Fortnite/` et possède son propre installateur et ses données.
 
 # Configurer la Stats API de Rocket League
@@ -88,3 +90,4 @@ Le jeu lit ce fichier au lancement. Une modification faite pendant que le jeu to
 2. Vérifie `Port=49123` et mets `PacketSendRate=30`.
 3. Enregistre en administrateur, puis redémarre Rocket League.
 4. Lance une partie, puis `node rl-test.js` pour vérifier.
+

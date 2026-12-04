@@ -515,6 +515,7 @@ function createWindow() {
     width: 1050,         // <-- Fenêtre beaucoup plus large
     height: 850,         // <-- Hauteur confortable pour la plupart des écrans
     title: 'Adri1 overlay — Panel',
+    icon: path.join(__dirname, 'assets', 'logo.ico'),
     resizable: true,
     backgroundColor: '#070707', // <-- Couleur de fond raccord avec le nouveau style
     autoHideMenuBar: true,
@@ -584,3 +585,4 @@ app.on('window-all-closed', () => {
   saveCurrentSession();
   if (process.platform !== 'darwin') app.quit();
 });
+

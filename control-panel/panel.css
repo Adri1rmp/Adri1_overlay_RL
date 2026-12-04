@@ -75,7 +75,7 @@ button:active { transform: translateY(1px); }
   background: linear-gradient(180deg, #141e29, #101821);
 }
 .status-group:nth-child(2) { justify-self: center; }
-.status-group .rl-icon { display: none; }
+.status-group .brand-logo { width: 34px; height: 34px; display: block; flex: 0 0 auto; object-fit: contain; }
 .status-label { color: var(--ink); font-size: 11px; font-weight: 700; letter-spacing: .15px; }
 .status-muted { color: var(--muted); font-size: 11px; }
 .status-muted a { color: var(--gold-soft); font-weight: 650; text-decoration: none; }
@@ -368,3 +368,4 @@ input[type="color"] { width: 44px; min-width: 44px; height: 38px; padding: 3px; 
   .fn-api-options-row { align-items: flex-start; }
   .saved-team-actions { width: 100%; justify-content: flex-end; }
 }
+
