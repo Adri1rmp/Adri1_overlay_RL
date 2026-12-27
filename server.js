@@ -17,7 +17,7 @@ let stateFile;
 let facecamsFile;
 let rlPlayersFile; // Photos + liens VDO.Ninja des joueurs Rocket League
 
-let appVersion = '3.0.0';
+let appVersion = '4.0.0';
 try {
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8'));
   appVersion = pkg.version;
@@ -87,7 +87,9 @@ function saveRlPlayers() {
   try {
     fs.mkdirSync(dataDir, { recursive: true });
     fs.writeFileSync(rlPlayersFile, JSON.stringify(savedRlPlayers, null, 2));
+    return true;
   } catch (e) { console.error('Error saving RL players:', e); }
+  return false;
 }
 
 
@@ -234,6 +236,31 @@ let rlGotData = false;
 let rlFailStreak = 0;
 let rlBuffer = '';
 let bridgeClients = new Set();
+let liveUpdateTimer = null;
+let lastLiveUpdateAt = 0;
+const LIVE_UPDATE_INTERVAL_MS = 1000 / 30;
+
+function broadcastLiveState() {
+  broadcast(bridgeClients, {
+    type: 'state_update',
+    data: {
+      game: { ...state.game, formattedTime: formatTime(state.game.time) },
+      players: state.players,
+      spectatedPlayer: state.spectatedPlayer,
+      facecams: savedFacecams
+    }
+  });
+}
+
+function scheduleLiveStateBroadcast() {
+  if (liveUpdateTimer) return;
+  const delay = Math.max(0, LIVE_UPDATE_INTERVAL_MS - (Date.now() - lastLiveUpdateAt));
+  liveUpdateTimer = setTimeout(() => {
+    liveUpdateTimer = null;
+    lastLiveUpdateAt = Date.now();
+    broadcastLiveState();
+  }, delay);
+}
 
 // Découpe un flux où les objets JSON sont collés ou séparés par des retours à la ligne.
 // Retourne les objets complets et le morceau incomplet à garder pour le prochain paquet.
@@ -380,7 +407,8 @@ function scheduleRLReconnect() {
 }
 
 function handleRLEvent(msg) {
-  const event = msg.event || msg.Event || '';
+  // La Stats API officielle et certains wrappers SOS utilisent des casses différentes.
+  const event = String(msg.event || msg.Event || msg.type || msg.Type || '').trim().toLocaleLowerCase();
   let data = msg.data || msg.Data || {};
 
   if (typeof data === 'string') {
@@ -388,35 +416,35 @@ function handleRLEvent(msg) {
   }
 
   switch (event) {
-    case 'UpdateState':
+    case 'updatestate':
     case 'game:update_state':
       handleUpdateState(data);
       break;
-    case 'GoalScored':
+    case 'goalscored':
     case 'game:goal_scored':
       handleGoalScored(data);
       break;
-    case 'ClockUpdatedSeconds':
+    case 'clockupdatedseconds':
     case 'game:clock_updated_seconds':
       handleClock(data);
       break;
-    case 'GoalReplayStart':
-    case 'ReplayStart':
+    case 'goalreplaystart':
+    case 'replaystart':
     case 'game:replay_start':
       handleGoalReplayStart();
       break;
-    case 'GoalReplayEnd':
-    case 'ReplayEnd':
+    case 'goalreplayend':
+    case 'replayend':
     case 'game:replay_end':
       handleGoalReplayEnd();
       break;
-    case 'MatchEnded':
+    case 'matchended':
     case 'game:match_ended':
     case 'game:podium_start':
-    case 'PodiumStart':
+    case 'podiumstart':
       handleMatchEnded(data);
       break;
-    case 'MatchCreated':
+    case 'matchcreated':
     case 'game:match_created':
       handleMatchCreated(data);
       break;
@@ -447,7 +475,9 @@ function handleUpdateState(data) {
   const game = data.game || data.Game || {};
 
   // SOS envoie les joueurs sous forme d'objet { id: {...} } ; l'API officielle, un tableau
-  const rawPlayers = data.players || data.Players || {};
+  // La Stats API varie selon sa version : joueurs à la racine ou dans game,
+  // et noms de champs parfois en camelCase ou en PascalCase.
+  const rawPlayers = data.players || data.Players || game.players || game.Players || {};
   const isArray = Array.isArray(rawPlayers);
   const playerList = isArray ? rawPlayers : Object.values(rawPlayers);
 
@@ -479,7 +509,7 @@ function handleUpdateState(data) {
   const normalised = playerList.map(p => ({
     name:    p.name    ?? p.Name    ?? '?',
     primaryid: p.id ?? p.PrimaryId ?? p.primaryId ?? null,
-    team:    p.team ?? p.TeamNum ?? p.teamNum ?? 0,
+    team:    Number(p.team ?? p.TeamNum ?? p.teamNum ?? p.teamnum ?? 0),
     score:   p.score   ?? p.Score   ?? 0,
     goals:   p.goals   ?? p.Goals   ?? 0,
     assists: p.assists ?? p.Assists ?? 0,
@@ -537,16 +567,8 @@ function handleUpdateState(data) {
     }
   }
 
-  // Envoi immédiat à chaque trame : aucun timer ni buffer côté serveur
-  broadcast(bridgeClients, {
-    type: 'state_update',
-    data: {
-      game: { ...state.game, formattedTime: formatTime(state.game.time) },
-      players: normalised,
-      spectatedPlayer: state.spectatedPlayer,
-      facecams: savedFacecams
-    }
-  });
+  // Envoie au plus 30 mises à jour/s et garde toujours l'état le plus récent.
+  scheduleLiveStateBroadcast();
 }
 
 function handleGoalScored(data) {
@@ -604,8 +626,6 @@ function handleMatchEnded(data) {
 
 function handleMatchCreated(data) {
   state.matchEndedProcessed = false;
-  state.teams.blue = { ...state.teams.blue, name: '', logo: null, color: state.theme.blueColor || COLOR_BLUE };
-  state.teams.orange = { ...state.teams.orange, name: '', logo: null, color: state.theme.orangeColor || COLOR_ORANGE };
   state.game.blueScore   = 0;
   state.game.orangeScore = 0;
   state.game.time        = 300;
@@ -761,11 +781,6 @@ function handleControlMessage(msg, ws) {
       broadcast(bridgeClients, { type: 'view_change', data: { view: 'scoreboard', playerCache: state.playerCache } });
       break;
 
-    case 'test_mvp':
-      state.view = 'scoreboard';
-      broadcast(bridgeClients, { type: 'mvp_test', data: { playerCache: state.playerCache } });
-      break;
-
     case 'force_hud':
       state.view = 'hud';
       broadcast(bridgeClients, { type: 'view_change', data: { view: 'hud' } });
@@ -896,10 +911,15 @@ function handleControlMessage(msg, ws) {
         vdoUrl: (msg.data && msg.data.vdoUrl !== undefined) ? String(msg.data.vdoUrl).trim() : (prev?.vdoUrl || '')
       };
       // Collapse any legacy duplicate records while updating the canonical profile.
+      const previousProfiles = savedRlPlayers;
       savedRlPlayers = savedRlPlayers.filter(p => String(p.name).trim().toLocaleUpperCase() !== key);
       savedRlPlayers.push(entry);
-      saveRlPlayers();
-      broadcastFullState();
+      const saved = saveRlPlayers();
+      if (!saved) savedRlPlayers = previousProfiles;
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'save_rl_player_result', data: { ok: saved, name, message: saved ? 'Photo et profil enregistrés.' : 'Impossible d’enregistrer le profil.' } }));
+      }
+      if (saved) broadcastFullState();
       break;
     }
 

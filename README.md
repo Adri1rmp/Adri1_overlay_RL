@@ -1,32 +1,104 @@
-# Rocket League Overlay
+<div align="center">
+  <img src="assets/ADRI1-Photoroom.png" alt="Logo Adri1" width="180">
 
-<img src="assets/ADRI1-Photoroom.png" alt="Logo Adri1" width="220">
+  # Adri1 Overlay
 
-Overlay Windows indépendant pour Rocket League. Le projet Fortnite est publié dans un dépôt séparé.
+  **Un overlay Rocket League pour tes diffusions et tournois.**
 
-## Téléchargement et installation
+  Panneau de contrôle et habillage OBS réunis dans une application Windows indépendante.
+</div>
 
-Télécharge l’installeur Windows depuis le dossier [`download`](download/README.md), puis lance **Rocket League Overlay** depuis le menu Démarrer.
+---
 
-## Configuration automatique de Rocket League
+## Fonctionnalités
 
-Au premier lancement, l’application cherche le fichier Stats API de Rocket League dans les installations Epic Games et Steam. Si elle trouve un fichier à configurer, elle propose de le faire automatiquement. Ferme Rocket League avant d’accepter : Windows peut demander une autorisation administrateur, car le jeu est souvent installé dans `Program Files`.
+- Affichage du score, du chronomètre, de la manche et du format de série.
+- Personnalisation des équipes, des joueurs et de leurs logos.
+- Gestion des couleurs et inversion des côtés.
+- Prévisualisation de l’overlay depuis le panneau de contrôle.
+- Connexion aux statistiques de Rocket League via la Stats API.
+- Configuration guidée de la Stats API au premier lancement.
 
-L’application sauvegarde le fichier d’origine à côté sous un nom `*.adri1-backup-*.bak`, puis règle les valeurs nécessaires (`Port=49123`, `WebPort=49124` et `PacketSendRate=30`). Redémarre Rocket League après la configuration.
+## Télécharger
 
-Si l’installation n’est pas détectée automatiquement, ou si tu as choisi « Plus tard », utilise le bouton **Configurer Stats API** dans le panneau. Il permet de sélectionner le dossier du jeu et de relancer la configuration à tout moment.
+Récupère l’installateur Windows 64 bits dans le dossier [Téléchargement](download/README.md), puis lance `Adri1 Overlay Setup 4.0.0.exe`.
+
+Après l’installation, ouvre **Adri1 Overlay** depuis le menu Démarrer.
+
+## Utiliser avec OBS
+
+1. Lance Adri1 Overlay.
+2. Configure les équipes et les informations du match dans le panneau.
+3. Dans OBS, ajoute une **Source navigateur**.
+4. Utilise l’adresse `http://localhost:3000` et règle la taille sur **1920 × 1080**.
+5. Lance Rocket League. L’overlay se met à jour lorsque l’application reçoit les statistiques du jeu.
+
+Le panneau affiche l’état de connexion à Rocket League. L’adresse de l’overlay est aussi indiquée dans le panneau.
+
+## Configurer Rocket League
+
+Au premier démarrage, l’application cherche le fichier de configuration Stats API dans les installations Epic Games et Steam. Si elle le trouve, elle propose de le configurer automatiquement.
+
+- Ferme Rocket League avant la configuration.
+- Windows peut demander une autorisation administrateur si le jeu est installé dans `Program Files`.
+- La configuration crée une sauvegarde du fichier d’origine à côté de celui-ci.
+- Redémarre Rocket League une fois l’opération terminée.
+
+Si le jeu n’est pas détecté, ou si tu as reporté la configuration, clique sur **Configurer Stats API** dans le panneau et sélectionne le dossier du jeu.
 
 ## Dépannage
 
-- Si l’overlay ne reçoit pas de statistiques, vérifie que Rocket League a été redémarré après la configuration et qu’une partie est en cours.
-- Si Steam ou Epic réinitialise le fichier après une vérification/réparation du jeu, relance **Configurer Stats API** dans le panneau.
-- Pour vérifier la connexion en développement, lance `npm start` et consulte le terminal : il indique l’état de connexion à la Stats API sur le port TCP 49123.
+**L’overlay reste vide ou ne reçoit pas de statistiques**
+
+Vérifie que Rocket League a redémarré après la configuration, qu’une partie est en cours et que le panneau indique une connexion active.
+
+**La connexion ne fonctionne plus après une réparation du jeu**
+
+Steam ou Epic peut réinitialiser le fichier Stats API. Relance **Configurer Stats API** depuis le panneau.
+
+**Vérifier la Stats API en développement**
+
+```bash
+npm run test:stats-api
+```
+
+Cette commande vérifie la connexion locale sur le port TCP `49123`.
 
 ## Développement
 
+Prérequis : Windows et Node.js avec npm.
+
 ```bash
+git clone https://github.com/Adri1rmp/Adri1_overlay_RL.git
+cd Adri1_overlay_RL
 npm install
 npm start
 ```
 
-Générer l’installeur Windows : `npm run build`.
+Pour créer l’installateur Windows 64 bits :
+
+```bash
+npm run build
+```
+
+## Structure du projet
+
+```text
+├── assets/          # Logo et icône de l’application
+├── control-panel/   # Interface de contrôle
+├── download/        # Installateur Windows et instructions
+├── public/          # Overlay affiché dans OBS
+├── scripts/         # Configuration et diagnostic Stats API
+├── main.js          # Démarrage de l’application Electron
+├── server.js        # Serveur local et communication avec Rocket League
+└── package.json     # Dépendances et commandes npm
+```
+
+## Signaler un problème
+
+Ouvre une [issue GitHub](../../issues) en indiquant ta version de Windows, les étapes pour reproduire le problème et ce qui s’affiche dans le panneau.
+
+---
+
+*Adri1 Overlay est un projet indépendant et n’est ni affilié à Rocket League, Psyonix ou Epic Games, ni approuvé par eux.*
+

@@ -8,7 +8,6 @@ try { ipcRenderer = require('electron').ipcRenderer; } catch (e) {}
 
 function el(id) { return document.getElementById(id); }
 function on(id, evt, fn) { const e = el(id); if (e) e.addEventListener(evt, fn); }
-
 on('btn-configure-stats-api', 'click', async () => {
   if (!ipcRenderer) return;
   await ipcRenderer.invoke('configure-rl-stats-api');
@@ -17,15 +16,22 @@ on('btn-configure-stats-api', 'click', async () => {
 function send(type, data) {
   if (ws && ws.readyState === WebSocket.OPEN) {
     ws.send(JSON.stringify({ type, data: data || {} }));
+    return true;
   }
+  return false;
 }
 
 // ── Navigation Rocket League ────────────────────────────────────────────
 function switchTab(tabName) {
   document.querySelectorAll('.tab').forEach(btn => btn.classList.toggle('active', btn.dataset.tab === tabName));
-  ['rl', 'rosters'].forEach(name => { const view=el(`tab-${name}`); if(view)view.classList.toggle('hidden',name!==tabName); });
+  ['rl', 'rosters', 'preview'].forEach(name => { const view=el(`tab-${name}`); if(view)view.classList.toggle('hidden',name!==tabName); });
 }
 document.querySelectorAll('.tab').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
+on('btn-start-preview', 'click', () => ipcRenderer?.send('open-overlay-preview'));
+on('btn-stop-preview', 'click', () => ipcRenderer?.send('close-overlay-preview'));
+on('preview-size', 'change', function () {
+  ipcRenderer?.send('set-overlay-preview-size', this.value);
+});
 
 // ── Statuts ───────────────────────────────────────────────────────────────
 function setConnected(ok) {
@@ -49,7 +55,8 @@ function setView(view) {
 
 function setField(id, value) {
   const e = el(id);
-  if (e && document.activeElement !== e) e.value = value;
+  const nextValue = value ?? '';
+  if (e && document.activeElement !== e && e.value !== String(nextValue)) e.value = nextValue;
 }
 
 // ── Mise à jour de l'UI du Panel depuis le serveur ────────────────────────
@@ -75,11 +82,15 @@ function applyState(data) {
     const empty = el(`${side}-logo-empty`);
     if (img && empty) {
       if (t.logo) {
-        img.src = t.logo;
+        if (img.dataset.source !== t.logo) {
+          img.src = t.logo;
+          img.dataset.source = t.logo;
+        }
         img.classList.remove('hidden');
         empty.classList.add('hidden');
       } else {
-        img.removeAttribute('src');
+        if (img.hasAttribute('src')) img.removeAttribute('src');
+        delete img.dataset.source;
         img.classList.add('hidden');
         empty.classList.remove('hidden');
       }
@@ -215,7 +226,6 @@ on('btn-toggle-ot', 'click', () => send('toggle_overtime'));
 
 // ── Vues & simulation de but ──────────────────────────────────────────────
 on('btn-view-scoreboard', 'click', () => { send('force_scoreboard'); setView('scoreboard'); });
-on('btn-test-mvp', 'click', () => { send('test_mvp'); setView('scoreboard'); });
 on('btn-view-hud', 'click', () => { send('force_hud'); setView('hud'); });
 on('btn-goal-left', 'click', () => send('simulate_goal', { side: 'blue' }));
 on('btn-goal-right', 'click', () => send('simulate_goal', { side: 'orange' }));
@@ -237,8 +247,10 @@ on('btn-open-main-overlay', 'click', () => {
 
 // ── JOUEURS ROCKET LEAGUE : photo de but + webcam VDO.Ninja ───────────────
 let pendingRlImage;      // undefined = inchangée | null = retirer | dataURL = nouvelle photo
-let rlSelectKey = '';
-let rlListKey = '';
+let rlConnectedKey = '';
+let rlProfilesRef = null;
+let savedTeamsRef = null;
+let rlSavedTeamsRef = null;
 
 function normName(n) { return String(n || '').trim().toUpperCase(); }
 
@@ -278,37 +290,47 @@ function renderRlPlayers(data) {
   const players = data.players || [];
   const profiles = data.rlPlayers || [];
 
-  // 1. Liste déroulante des joueurs connectés (reconstruite seulement si elle change)
-  const select = el('rl-player-select');
-  const selectKey = players.map(p => `${p.team}:${p.name}`).join('|') + '#' +
-    profiles.map(p => `${normName(p.name)}:${p.image ? 1 : 0}:${p.vdoUrl ? 1 : 0}`).join('|');
-  if (select && selectKey !== rlSelectKey) {
-    rlSelectKey = selectKey;
-    const current = select.value;
-    select.innerHTML = '';
-    const ph = document.createElement('option');
-    ph.value = '';
-    ph.textContent = players.length
-      ? '-- Choisir un joueur connecté --'
-      : '-- Aucun joueur détecté (lance une game) --';
-    select.appendChild(ph);
-    players.forEach(p => {
-      const prof = findRlProfile(p.name);
-      const opt = document.createElement('option');
-      opt.value = p.name;
-      opt.textContent = `${p.team === 0 ? '' : ''} ${p.name}` +
-        (prof ? `  ${prof.image ? '' : ''}${prof.vdoUrl ? '' : ''}` : '');
-      select.appendChild(opt);
-    });
-    if (players.some(p => p.name === current)) select.value = current;
+  // Joueurs connectés affichés en cartes, sans menu déroulant.
+  const connectedList = el('rl-connected-player-list');
+  const teams = data.teams || {};
+  const connectedKey = players.map(p => `${p.team}:${p.name}`).join('|') + '#' +
+    `${teams.blue?.name || ''}:${teams.orange?.name || ''}`;
+  if (connectedList && connectedKey !== rlConnectedKey) {
+    rlConnectedKey = connectedKey;
+    connectedList.innerHTML = '';
+    if (!players.length) {
+      const empty = document.createElement('p');
+      empty.className = 'rl-connected-empty';
+      empty.textContent = 'Aucun joueur détecté. Lance une game pour les afficher ici.';
+      connectedList.appendChild(empty);
+    } else {
+      players.forEach(player => {
+        const side = player.team === 1 ? 'orange' : 'blue';
+        const teamName = teams[side]?.name || (side === 'blue' ? 'Équipe gauche' : 'Équipe droite');
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = `rl-connected-player-card ${side}`;
+        card.dataset.playerName = player.name;
+        card.setAttribute('aria-pressed', String(normName(el('rl-player-name')?.value) === normName(player.name)));
+        card.innerHTML = `<span class="rl-connected-player-name"></span><span class="rl-connected-player-team"></span>`;
+        card.querySelector('.rl-connected-player-name').textContent = player.name;
+        card.querySelector('.rl-connected-player-team').textContent = teamName;
+        card.addEventListener('click', () => {
+          loadRlPlayerForm(player.name);
+          connectedList.querySelectorAll('.rl-connected-player-card').forEach(item => {
+            item.setAttribute('aria-pressed', String(item === card));
+          });
+        });
+        connectedList.appendChild(card);
+      });
+    }
   }
 
   // 2. Cartes des joueurs enregistrés
   const listEl = el('rl-player-list');
   if (!listEl) return;
-  const listKey = profiles.map(p => `${normName(p.name)}:${p.image ? p.image.length : 0}:${p.vdoUrl || ''}`).join('|');
-  if (listKey === rlListKey) return;
-  rlListKey = listKey;
+  if (profiles === rlProfilesRef) return;
+  rlProfilesRef = profiles;
   listEl.innerHTML = '';
 
   if (profiles.length === 0) {
@@ -363,10 +385,6 @@ function renderRlPlayers(data) {
   });
 }
 
-on('rl-player-select', 'change', function () {
-  if (this.value) loadRlPlayerForm(this.value);
-});
-
 on('rl-player-name', 'change', function () {
   const prof = findRlProfile(this.value);
   if (prof) loadRlPlayerForm(prof.name);
@@ -378,12 +396,16 @@ on('btn-rl-player-img-select', 'click', async () => {
   if (imgData) {
     pendingRlImage = imgData;
     showRlPreview(imgData);
+    const status = el('rl-player-save-status');
+    if (status) { status.textContent = 'Photo choisie. Clique sur « Enregistrer / Affecter au joueur ». '; status.classList.remove('save-error'); }
   }
 });
 
 on('btn-rl-player-img-clear', 'click', () => {
   pendingRlImage = null;
   showRlPreview(null);
+  const status = el('rl-player-save-status');
+  if (status) { status.textContent = 'Retrait de la photo en attente d’enregistrement.'; status.classList.remove('save-error'); }
 });
 
 on('btn-rl-player-save', 'click', () => {
@@ -396,8 +418,12 @@ on('btn-rl-player-save', 'click', () => {
   }
   const payload = { name, vdoUrl: (el('rl-player-vdo')?.value || '').trim() };
   if (pendingRlImage !== undefined) payload.image = pendingRlImage;
-  send('save_rl_player', payload);
-  pendingRlImage = undefined;
+  const status = el('rl-player-save-status');
+  if (send('save_rl_player', payload)) {
+    if (status) { status.textContent = 'Enregistrement en cours…'; status.classList.remove('save-error'); }
+  } else if (status) {
+    status.textContent = 'Panneau déconnecté : la photo est gardée en attente. Réessaie quand la connexion revient.';
+  }
 });
 
 
@@ -422,7 +448,7 @@ function resetRosterEditor() {
   el('btn-roster-cancel')?.classList.add('hidden'); if(el('btn-roster-save')) el('btn-roster-save').textContent='Enregistrer l’équipe';
 }
 function renderSavedTeams(list) {
-  const root=el('saved-teams-list'); if(!root)return; root.innerHTML='';
+  const root=el('saved-teams-list'); if(!root || list === savedTeamsRef)return; savedTeamsRef=list; root.innerHTML='';
   if(!list.length){root.textContent='Aucune équipe enregistrée.';return;}
   list.forEach(team=>{const row=document.createElement('div');row.className='saved-team-card';
     if(team.logo){const im=document.createElement('img');im.src=team.logo;im.alt='';row.appendChild(im);}
@@ -433,7 +459,7 @@ function renderSavedTeams(list) {
     const actions=document.createElement('div');actions.className='saved-team-actions';actions.append(edit,del);row.appendChild(actions);root.appendChild(row);});
 }
 function renderRlSavedTeams(list) {
-  const root=el('rl-saved-teams-list'); if(!root)return; root.innerHTML='';
+  const root=el('rl-saved-teams-list'); if(!root || list === rlSavedTeamsRef)return; rlSavedTeamsRef=list; root.innerHTML='';
   if(!list.length){root.textContent='Aucune équipe enregistrée. Utilise l’onglet ÉQUIPES & JOUEURS pour en créer une.';return;}
   list.forEach(team=>{const row=document.createElement('div');row.className='saved-team-card rl-load-team';
     if(team.logo){const im=document.createElement('img');im.src=team.logo;im.alt='';row.appendChild(im);}
@@ -502,6 +528,13 @@ function connect() {
       setView(msg.data.view);
     } else if (msg.type === 'rl_status') {
       setRL(!!msg.data.connected);
+    } else if (msg.type === 'save_rl_player_result') {
+      const status = el('rl-player-save-status');
+      if (status) {
+        status.textContent = msg.data?.message || (msg.data?.ok ? 'Profil enregistré.' : 'Échec de l’enregistrement.');
+        status.classList.toggle('save-error', !msg.data?.ok);
+      }
+      if (msg.data?.ok) pendingRlImage = undefined;
     }
   };
 

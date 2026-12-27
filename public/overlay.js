@@ -1,6 +1,8 @@
 const WS_URL = 'ws://localhost:3001';
 let ws;
 let currentState = {};
+let povProfilesRef = null;
+let povActiveKey = '';
 
 const STATS = [
   ['SCORE', 'score'], ['GOALS', 'goals'], ['ASSISTS', 'assists'],
@@ -11,12 +13,15 @@ function el(id) { return document.getElementById(id); }
 
 function setText(id, val) {
   const e = el(id);
-  if (e) e.textContent = val ?? '';
+  const text = val ?? '';
+  if (e && e.textContent !== String(text)) e.textContent = text;
 }
 
 function show(id, visible) {
   const e = el(id);
-  if (e) e.classList.toggle('hidden', !visible);
+  if (!e) return;
+  const shouldHide = !visible;
+  if (e.classList.contains('hidden') !== shouldHide) e.classList.toggle('hidden', shouldHide);
 }
 
 function formatTime(seconds) {
@@ -43,8 +48,14 @@ function setLogo(imgId, initialsId, logo, name) {
   const img = el(imgId);
   const ini = el(initialsId);
   if (img) {
-    if (logo) { img.src = logo; img.classList.remove('hidden'); }
-    else { img.removeAttribute('src'); img.classList.add('hidden'); }
+    if (logo) {
+      if (img.dataset.source !== logo) { img.src = logo; img.dataset.source = logo; }
+      img.classList.remove('hidden');
+    } else {
+      if (img.hasAttribute('src')) img.removeAttribute('src');
+      delete img.dataset.source;
+      img.classList.add('hidden');
+    }
   }
   if (ini) {
     ini.textContent = logo ? '' : initialsOf(name);
@@ -69,50 +80,59 @@ function renderPovCam() {
   const box = el('spectated-facecam-box');
   if (!box) return;
 
-  // 1. Synchronise les iframes avec les liens enregistrés (ne recharge que si le lien change)
-  const wanted = new Set();
-  (currentState.rlPlayers || []).forEach(p => {
-    const url = (p.vdoUrl || '').trim();
-    const photo = p.image || null;
-    if (!url && !photo) return;               // ni lien ni photo : rien à afficher
-    const key = normName(p.name);
-    const kind = url ? 'cam' : 'photo';       // sans lien : photo sur fond gris
-    wanted.add(key);
-    let node = povCams[key];
-    if (node && node.dataset.kind !== kind) { node.remove(); delete povCams[key]; node = null; }
-    if (!node) {
-      if (kind === 'cam') {
-        node = document.createElement('iframe');
-        node.className = 'facecam-iframe pov-frame';
-        node.allow = 'autoplay; camera; microphone; fullscreen; picture-in-picture';
-        node.addEventListener('load', () => { node.dataset.loaded = '1'; });
-      } else {
-        node = document.createElement('div');
-        node.className = 'pov-frame pov-photo';
-        node.appendChild(document.createElement('img'));
+  const profiles = currentState.rlPlayers || [];
+  // Profile images and links rarely change. Avoid scanning them on every game frame.
+  if (profiles !== povProfilesRef) {
+    povProfilesRef = profiles;
+    povActiveKey = '';
+    const wanted = new Set();
+    profiles.forEach(p => {
+      const url = (p.vdoUrl || '').trim();
+      const photo = p.image || null;
+      if (!url && !photo) return;
+      const key = normName(p.name);
+      const kind = url ? 'cam' : 'photo';
+      wanted.add(key);
+      let node = povCams[key];
+      if (node && node.dataset.kind !== kind) { node.remove(); delete povCams[key]; node = null; }
+      if (!node) {
+        if (kind === 'cam') {
+          node = document.createElement('iframe');
+          node.className = 'facecam-iframe pov-frame';
+          node.allow = 'autoplay; camera; microphone; fullscreen; picture-in-picture';
+          node.addEventListener('load', () => { node.dataset.loaded = '1'; });
+        } else {
+          node = document.createElement('div');
+          node.className = 'pov-frame pov-photo';
+          node.appendChild(document.createElement('img'));
+        }
+        node.dataset.kind = kind;
+        box.appendChild(node);
+        povCams[key] = node;
       }
-      node.dataset.kind = kind;
-      box.appendChild(node);
-      povCams[key] = node;
-    }
-    const sig = url || photo;
-    if (node._sig !== sig) {
-      node._sig = sig;
-      if (kind === 'cam') { node.src = url; node.dataset.url = url; }
-      else node.firstChild.src = photo;
-    }
-  });
-  Object.keys(povCams).forEach(key => {
-    if (!wanted.has(key)) { povCams[key].remove(); delete povCams[key]; }
-  });
+      const sig = url || photo;
+      if (node._sig !== sig) {
+        node._sig = sig;
+        if (kind === 'cam') { node.src = url; node.dataset.url = url; }
+        else node.firstChild.src = photo;
+      }
+    });
+    Object.keys(povCams).forEach(key => {
+      if (!wanted.has(key)) { povCams[key].remove(); delete povCams[key]; }
+    });
+  }
 
   // 2. Affiche la webcam du joueur suivi, sauf pendant un but / replay / scoreboard
   const spectated = normName(currentState.spectatedPlayer);
   const view = currentState.view || 'hud';
   const camsOn = currentState.facecamsEnabled !== false;
   const active = view === 'hud' && camsOn && !!povCams[spectated];
-  Object.keys(povCams).forEach(key => povCams[key].classList.toggle('pov-active', key === spectated));
-  box.classList.toggle('cam-off', !active);
+  const activeKey = `${spectated}|${view}|${camsOn}|${active}`;
+  if (activeKey !== povActiveKey) {
+    povActiveKey = activeKey;
+    Object.keys(povCams).forEach(key => povCams[key].classList.toggle('pov-active', key === spectated));
+    box.classList.toggle('cam-off', !active);
+  }
 
   // Mode diagnostic : ouvrir l'overlay avec  http://localhost:3000/?debug=1
   if (DEBUG_POV) {
@@ -143,78 +163,10 @@ function make(tag, cls, text) {
   return d;
 }
 
-// ── Vues Rocket League (100% Intactes) ────────────────────────────────────
-// ── MVP de la game : affiché 10 s avant le scoreboard ────────────────────
-const MVP_DURATION_MS = 10000;
-let mvpTimer = null;
-let mvpActive = false;
-let lastView = null;
-
-function computeMvp() {
-  // Même règle que le badge MVP du scoreboard : meilleur score parmi les 2 équipes
-  const all = Object.values(currentState.playerCache || {});
-  const blue = all.filter(p => p.team === 0).slice(0, 3);
-  const orange = all.filter(p => p.team === 1).slice(0, 3);
-  return [...blue, ...orange].reduce((b, p) => (!b || p.score > b.score) ? p : b, null);
-}
-
-function renderMvp(p) {
-  const teams = currentState.teams || {};
-  const t = (p.team === 1 ? teams.orange : teams.blue) || {};
-  const color = t.color || '#CCC9B9';
-
-  const view = el('view-mvp');
-  if (view) {
-    view.style.setProperty('--mvp-color', color);
-    view.style.setProperty('--mvp-text', textColorFor(color));
-  }
-
-  const nameEl = el('mvp-name');
-  if (nameEl) {
-    nameEl.textContent = p.name;
-    nameEl.style.fontSize = p.name.length > 14 ? '60px' : p.name.length > 10 ? '80px' : '104px';
-  }
-  setText('mvp-team', t.name || '');
-
-  // Photo du joueur si elle existe, sinon logo de l'équipe
-  const prof = profileOf(p.name);
-  const photo = prof && prof.image ? prof.image : null;
-  setLogo('mvp-photo', 'mvp-initials', photo || t.logo, t.name);
-  const box = el('mvp-photo-box');
-  if (box) box.classList.toggle('has-photo', !!photo);
-
-  STATS.forEach(([, key]) => setText(`mvp-${key}`, p[key] ?? 0));
-}
-
-function stopMvp() {
-  if (mvpTimer) clearTimeout(mvpTimer);
-  mvpTimer = null;
-  mvpActive = false;
-}
-
-function startMvp(allowFallback = false) {
-  stopMvp();
-  const p = computeMvp() || (allowFallback ? {
-    name: 'Joueur de test', team: 0, score: 0, goals: 0,
-    assists: 0, saves: 0, shots: 0, demos: 0
-  } : null);
-  if (!p) return; // pas de statistiques disponibles : scoreboard direct
-  renderMvp(p);
-  mvpActive = true;
-  mvpTimer = setTimeout(() => {
-    mvpTimer = null;
-    mvpActive = false;
-    showView(currentState.view || 'hud');
-  }, MVP_DURATION_MS);
-}
-
+// ── Vues Rocket League ───────────────────────────────────────────────────
 function showView(view) {
-  if (view === 'scoreboard' && lastView !== 'scoreboard') startMvp();
-  else if (view !== 'scoreboard') stopMvp();
-  lastView = view;
   show('view-hud', view === 'hud' || view === 'goal');
-  show('view-scoreboard', view === 'scoreboard' && !mvpActive);
-  show('view-mvp', view === 'scoreboard' && mvpActive);
+  show('view-scoreboard', view === 'scoreboard');
   show('view-goal-overlay', view === 'goal');
 
   // En scoreboard : le bandeau affiche "GAME x / BEST OF y" à la place du chrono
@@ -289,7 +241,10 @@ function renderSeriesPips(containerId, wins, bestOf, side) {
   const container = el(containerId);
   if (!container) return;
   const needed = Math.min(4, Math.ceil((Number(bestOf) || 1) / 2));
-  container.innerHTML = '';
+  const signature = `${needed}:${wins}:${side}`;
+  if (container.dataset.signature === signature) return;
+  container.dataset.signature = signature;
+  container.replaceChildren();
   for (let i = 0; i < needed; i++) {
     const pip = make('div', 'pip');
     if (i < wins) pip.classList.add(side === 'blue' ? 'won-blue' : 'won-orange');
@@ -304,7 +259,8 @@ function renderGame(data) {
 
   const clock = el('hud-clock');
   if (clock) {
-    clock.textContent = (game.isOT ? '+' : '') + formatTime(game.time);
+    const clockText = (game.isOT ? '+' : '') + formatTime(game.time);
+    if (clock.textContent !== clockText) clock.textContent = clockText;
     clock.classList.toggle('overtime-active', !!game.isOT);
   }
   show('overtime-label', !!game.isOT);
@@ -324,23 +280,38 @@ function renderGame(data) {
 function renderBoostPanel(panelId, players, side, spectated) {
   const panel = el(panelId);
   if (!panel) return;
-  panel.innerHTML = '';
-  players.slice(0, 3).forEach(p => {
-    const card = make('div', `player-boost-card ${side}-side`);
-    if (p.name === spectated) card.classList.add('active-target');
-
-    const row = make('div', 'p-info-row' + (side === 'orange' ? ' right-panel-row' : ''));
-    row.appendChild(make('span', '', p.name));
-    row.appendChild(make('span', '', p.boost ?? 0));
-
-    const track = make('div', 'p-boost-track');
-    const fill = make('div', `p-boost-fill fill-${side}`);
-    fill.style.width = `${Math.max(0, Math.min(100, p.boost ?? 0))}%`;
-    track.appendChild(fill);
-
-    card.appendChild(row);
-    card.appendChild(track);
-    panel.appendChild(card);
+  const visiblePlayers = players.slice(0, 3);
+  const signature = `${side}:${visiblePlayers.map(p => p.name).join('|')}`;
+  if (panel.dataset.signature !== signature) {
+    panel.dataset.signature = signature;
+    const fragment = document.createDocumentFragment();
+    visiblePlayers.forEach(p => {
+      const card = make('div', `player-boost-card ${side}-side`);
+      const row = make('div', 'p-info-row' + (side === 'orange' ? ' right-panel-row' : ''));
+      const nameNode = make('span', '', p.name);
+      const boostNode = make('span', '', '');
+      row.append(nameNode, boostNode);
+      const track = make('div', 'p-boost-track');
+      const fill = make('div', `p-boost-fill fill-${side}`);
+      track.appendChild(fill);
+      card.append(row, track);
+      card._nameNode = nameNode;
+      card._boostNode = boostNode;
+      card._fillNode = fill;
+      fragment.appendChild(card);
+    });
+    panel.replaceChildren(fragment);
+  }
+  Array.from(panel.children).forEach((card, index) => {
+    const player = visiblePlayers[index];
+    if (!player) return;
+    const activeTarget = player.name === spectated;
+    if (card.classList.contains('active-target') !== activeTarget) card.classList.toggle('active-target', activeTarget);
+    const boost = Math.max(0, Math.min(100, Number(player.boost) || 0));
+    const value = String(player.boost ?? 0);
+    if (card._boostNode.textContent !== value) card._boostNode.textContent = value;
+    const width = `${boost}%`;
+    if (card._fillNode.style.width !== width) card._fillNode.style.width = width;
   });
 }
 
@@ -354,7 +325,9 @@ function renderPlayers(data) {
 
   const p = players.find(x => x.name === spectated);
   show('spectated-player-card', !!p);
-  show('boost-dial-container', !!p && p.boost !== null && p.boost !== undefined);
+  // Le cadran doit rester visible pour le joueur suivi, même si la Stats API
+  // omet la valeur de boost (ou renvoie null) lorsqu'il est à zéro.
+  show('boost-dial-container', !!p);
   if (!p) return;
 
   const teams = data.teams || {};
@@ -415,8 +388,6 @@ function renderScoreboard() {
   const all = Object.values(currentState.playerCache || {});
   const blue = all.filter(p => p.team === 0).slice(0, 3);
   const orange = all.filter(p => p.team === 1).slice(0, 3);
-  const mvp = [...blue, ...orange].reduce((b, p) => (!b || p.score > b.score) ? p : b, null);
-
   const fillHeader = (id, list) => {
     const h = el(id);
     if (!h) return;
@@ -424,7 +395,6 @@ function renderScoreboard() {
     for (let i = 0; i < 3; i++) {
       const p = list[i];
       const col = make('div', 'sb-player-col', p ? p.name : '');
-      if (p && p === mvp) col.appendChild(make('div', 'mvp-badge', 'MVP'));
       h.appendChild(col);
     }
   };
@@ -435,12 +405,11 @@ function renderScoreboard() {
   if (!body) return;
   body.innerHTML = '';
 
-  const valuesGrid = (list, key, side) => {
+  const valuesGrid = (list, key) => {
     const g = make('div', 'sb-values-grid');
     for (let i = 0; i < 3; i++) {
       const p = list[i];
       const v = make('div', '', p ? p[key] : '');
-      if (p && p === mvp && key === 'score') v.classList.add(`mvp-highlight-${side}`);
       g.appendChild(v);
     }
     return g;
@@ -453,7 +422,7 @@ function renderScoreboard() {
     const pctB = total === 0 ? 50 : (totB / total) * 100;
 
     const row = make('div', 'sb-stat-row');
-    row.appendChild(valuesGrid(blue, key, 'blue'));
+    row.appendChild(valuesGrid(blue, key));
 
     const center = make('div', 'sb-stat-center');
     center.appendChild(make('div', 'sb-stat-title', title));
@@ -467,7 +436,7 @@ function renderScoreboard() {
     center.appendChild(bar);
     row.appendChild(center);
 
-    row.appendChild(valuesGrid(orange, key, 'orange'));
+    row.appendChild(valuesGrid(orange, key));
     body.appendChild(row);
   });
 }
@@ -521,17 +490,6 @@ function connect() {
         if (currentState.view === 'scoreboard') { renderGame(currentState); renderScoreboard(); }
         if (currentState.view === 'goal') renderGoal(currentState.currentGoal);
         showView(currentState.view);
-        break;
-      }
-
-      case 'mvp_test': {
-        const d = msg.data || {};
-        if (d.playerCache) currentState.playerCache = d.playerCache;
-        currentState.view = 'scoreboard';
-        renderGame(currentState);
-        renderScoreboard();
-        showView('scoreboard');
-        startMvp(true);
         break;
       }
 

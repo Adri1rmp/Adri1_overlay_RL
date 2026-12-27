@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <link rel="icon" type="image/x-icon" href="../assets/logo.ico">
-  <title>Rocket League — Panel</title>
+  <title>Adri1 Overlay — Panel</title>
   <link rel="stylesheet" href="panel.css">
 </head>
 <body>
@@ -29,6 +29,7 @@
   <nav class="tabs">
     <button class="tab active" data-tab="rl">ROCKET LEAGUE — CONFIGURATION</button>
     <button class="tab" data-tab="rosters">ÉQUIPES & JOUEURS</button>
+    <button class="tab" data-tab="preview">PREVIEW</button>
   </nav>
 
   <!-- =========================================================================
@@ -186,7 +187,6 @@
         <div class="card-header"> OVERLAY VIEW</div>
         <div class="view-buttons">
           <button id="btn-view-scoreboard" class="btn-view">Show Scoreboard</button>
-          <button id="btn-test-mvp" class="btn-view">Tester le MVP (10 s)</button>
           <button id="btn-view-hud" class="btn-view active-view">Return to HUD</button>
         </div>
       </section>
@@ -208,10 +208,10 @@
         <div class="rl-player-form">
           <div class="rl-player-pick">
             <div style="flex: 1;">
-              <label class="field-label">JOUEUR CONNECTÉ À LA GAME</label>
-              <select id="rl-player-select" class="select-small" style="width:100%;">
-                <option value="">-- Aucun joueur détecté (lance une game) --</option>
-              </select>
+              <label class="field-label">JOUEURS CONNECTÉS À LA GAME</label>
+              <div id="rl-connected-player-list" class="rl-connected-player-list" aria-live="polite">
+                <p class="rl-connected-empty">Aucun joueur détecté. Lance une game pour les afficher ici.</p>
+              </div>
             </div>
             <div style="flex: 1;">
               <label class="field-label">OU PSEUDO MANUEL (EXACT)</label>
@@ -236,14 +236,34 @@
           </div>
 
           <button id="btn-rl-player-save" class="btn-apply">Enregistrer / Affecter au joueur</button>
+          <p id="rl-player-save-status" class="rl-player-save-status" aria-live="polite"></p>
         </div>
 
         <div id="rl-player-list" class="player-profile-list"></div>
       </section>
 
 </main></div>
+<div id="tab-preview" class="tab-view hidden"><main class="container">
+  <section class="card preview-card">
+    <div class="card-header">PREVIEW SUR L’ÉCRAN</div>
+    <p class="help-text">Affiche l’overlay en plein écran, au-dessus de tes fenêtres. Il reste visible même quand Rocket League n’est pas au premier plan et suit les mises à jour du match.</p>
+    <label class="preview-size-label" for="preview-size">Taille de l’overlay</label>
+    <select id="preview-size" class="select-small preview-size-select">
+      <option value="1920x1080">1920 × 1080 — taille maximale</option>
+      <option value="1600x900">1600 × 900</option>
+      <option value="1280x720">1280 × 720</option>
+      <option value="960x540">960 × 540</option>
+      <option value="2560x1440">2560 × 1440</option>
+    </select>
+    <div class="preview-actions">
+      <button id="btn-start-preview" class="btn-apply">Afficher l’overlay sur mon écran</button>
+      <button id="btn-stop-preview" class="btn-danger">Fermer le preview</button>
+    </div>
+    <p class="help-text preview-note">L’overlay est transparent et ne bloque pas les clics dans le jeu. Pour le fermer, utilise ce bouton dans le panneau.</p>
+  </section>
+</main></div>
 <footer class="panel-footer">
-    Rocket League Overlay
+    ADRI1 OVERLAY
   </footer>
 
   <script src="http://localhost:3000/socket.io/socket.io.js"></script>

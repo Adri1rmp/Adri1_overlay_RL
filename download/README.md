@@ -1,12 +1,12 @@
-# Rocket League Overlay — téléchargement
+# Adri1 Overlay — téléchargement
 
-[**Télécharger Rocket League Overlay Setup 3.0.0 pour Windows (64 bits)**](./Rocket%20League%20Overlay%20Setup%203.0.0.exe?raw=true)
+[**Télécharger Adri1 Overlay pour Windows (64 bits)**](./Adri1%Overlay%Setup&4.0.0.exe?raw=true)
 
 ## Installation
 
 1. Télécharge le fichier `.exe` ci-dessus.
 2. Ouvre-le et suis les étapes de l’installateur.
-3. Lance **Rocket League Overlay** depuis le menu Démarrer.
+3. Lance **Adri1 Overlay** depuis le menu Démarrer.
 4. Au premier lancement, accepte la configuration automatique de la Stats API. Ferme Rocket League avant l’opération et autorise Windows si une demande administrateur apparaît.
 5. Relance Rocket League après la configuration.
 

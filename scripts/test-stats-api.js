@@ -1,5 +1,5 @@
 // Test de connexion à la Stats API officielle de Rocket League (TCP 127.0.0.1:49123)
-// Lancer depuis le dossier du projet :  node rl-test.js
+// Lancer depuis le dossier du projet :  node scripts/test-stats-api.js
 // Pendant une partie, des messages doivent apparaître en continu.
 const net = require('net');
 

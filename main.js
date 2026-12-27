@@ -8,6 +8,8 @@ const { Server } = require('socket.io');
 const WebSocket = require('ws');
 
 let mainWindow;
+let previewWindow;
+let previewSize = { width: 1920, height: 1080 };
 const PORT = 3000;
 
 const COLOR_CLOUD = '#CCC9B9';
@@ -725,7 +727,89 @@ function createWindow() {
   });
 
   mainWindow.loadFile(path.join(__dirname, 'control-panel', 'panel.html'));
+  mainWindow.on('closed', closeOverlayPreview);
 }
+
+function openOverlayPreview() {
+  if (previewWindow && !previewWindow.isDestroyed()) {
+    previewWindow.show();
+    return;
+  }
+
+  const { screen } = require('electron');
+  const display = screen.getPrimaryDisplay();
+  previewWindow = new BrowserWindow({
+    x: display.bounds.x,
+    y: display.bounds.y,
+    width: display.bounds.width,
+    height: display.bounds.height,
+    title: 'Adri1 Overlay — Preview',
+    frame: false,
+    transparent: true,
+    backgroundColor: '#00000000',
+    resizable: false,
+    movable: false,
+    focusable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    hasShadow: false,
+    webPreferences: { nodeIntegration: false, contextIsolation: true }
+  });
+
+  previewWindow.setMenuBarVisibility(false);
+  previewWindow.setAlwaysOnTop(true, 'screen-saver');
+  previewWindow.setIgnoreMouseEvents(true, { forward: true });
+  previewWindow.loadURL(`http://localhost:${PORT}/?preview=1`);
+  previewWindow.webContents.on('did-finish-load', () => {
+    previewWindow.webContents.executeJavaScript(`
+      document.documentElement.style.width = '100vw';
+      document.documentElement.style.height = '100vh';
+      document.body.style.width = '100vw';
+      document.body.style.height = '100vh';
+      const canvas = document.getElementById('overlay-canvas');
+      window.__previewTargetSize = { width: ${previewSize.width}, height: ${previewSize.height} };
+      const fit = () => {
+        const target = window.__previewTargetSize;
+        const scale = Math.min(innerWidth / 1920, innerHeight / 1080, target.width / 1920, target.height / 1080);
+        canvas.style.position = 'absolute';
+        canvas.style.left = ((innerWidth - 1920 * scale) / 2) + 'px';
+        canvas.style.top = ((innerHeight - 1080 * scale) / 2) + 'px';
+        canvas.style.transformOrigin = 'top left';
+        canvas.style.transform = 'scale(' + scale + ')';
+      };
+      fit();
+      window.__previewFit = fit;
+      addEventListener('resize', fit);
+    `).catch((error) => console.error('[Preview] Ajustement écran:', error.message));
+  });
+  previewWindow.on('closed', () => { previewWindow = null; });
+}
+
+function closeOverlayPreview() {
+  if (previewWindow && !previewWindow.isDestroyed()) previewWindow.close();
+  previewWindow = null;
+}
+
+function setOverlayPreviewSize(width) {
+  const allowedSizes = {
+    '1920x1080': { width: 1920, height: 1080 },
+    '1600x900': { width: 1600, height: 900 },
+    '1280x720': { width: 1280, height: 720 },
+    '960x540': { width: 960, height: 540 },
+    '2560x1440': { width: 2560, height: 1440 }
+  };
+  previewSize = allowedSizes[String(width)] || allowedSizes['1920x1080'];
+  if (previewWindow && !previewWindow.isDestroyed()) {
+    previewWindow.webContents.executeJavaScript(`
+      window.__previewTargetSize = { width: ${previewSize.width}, height: ${previewSize.height} };
+      if (window.__previewFit) window.__previewFit();
+    `).catch((error) => console.error('[Preview] Taille écran:', error.message));
+  }
+}
+
+ipcMain.on('open-overlay-preview', openOverlayPreview);
+ipcMain.on('close-overlay-preview', closeOverlayPreview);
+ipcMain.on('set-overlay-preview-size', (event, width) => setOverlayPreviewSize(width));
 
 ipcMain.handle('configure-rl-stats-api', async () => configureRocketLeagueStatsApi());
 ipcMain.handle('select-logo', async (event, teamSide) => {
@@ -746,29 +830,42 @@ ipcMain.handle('select-logo', async (event, teamSide) => {
 });
 
 // Sélection de la photo d'un joueur Rocket League (redimensionnée pour rester légère)
-ipcMain.handle('select-rl-player-image', async () => {
-  const result = await dialog.showOpenDialog(mainWindow, {
-    title: 'Sélectionner la photo du joueur',
-    filters: [{ name: 'Images', extensions: ['png', 'webp', 'jpg', 'jpeg'] }],
-    properties: ['openFile']
-  });
-  if (result.canceled || result.filePaths.length === 0) return null;
+ipcMain.handle('select-rl-player-image', async (event) => {
+  const owner = BrowserWindow.fromWebContents(event.sender) || mainWindow;
+  const wasPreviewVisible = previewWindow && !previewWindow.isDestroyed() && previewWindow.isVisible();
+  if (wasPreviewVisible) previewWindow.hide();
+  if (owner && !owner.isDestroyed()) {
+    if (owner.isMinimized()) owner.restore();
+    owner.show();
+    owner.focus();
+  }
 
-  const filePath = result.filePaths[0];
-  const ext = path.extname(filePath).toLowerCase().replace('.', '');
   try {
-    const img = nativeImage.createFromPath(filePath);
-    if (!img.isEmpty()) {
-      const out = img.getSize().height > 600 ? img.resize({ height: 600, quality: 'good' }) : img;
-      if (ext === 'jpg' || ext === 'jpeg') {
-        return `data:image/jpeg;base64,${out.toJPEG(90).toString('base64')}`;
-      }
-      return `data:image/png;base64,${out.toPNG().toString('base64')}`;
-    }
-  } catch (e) { /* on retombe sur le fichier brut */ }
+    const result = await dialog.showOpenDialog(owner, {
+      title: 'Sélectionner la photo du joueur',
+      filters: [{ name: 'Images', extensions: ['png', 'webp', 'jpg', 'jpeg'] }],
+      properties: ['openFile']
+    });
+    if (result.canceled || result.filePaths.length === 0) return null;
 
-  const mimeType = `image/${ext === 'jpg' ? 'jpeg' : ext}`;
-  return `data:${mimeType};base64,${fs.readFileSync(filePath).toString('base64')}`;
+    const filePath = result.filePaths[0];
+    const ext = path.extname(filePath).toLowerCase().replace('.', '');
+    try {
+      const img = nativeImage.createFromPath(filePath);
+      if (!img.isEmpty()) {
+        const out = img.getSize().height > 600 ? img.resize({ height: 600, quality: 'good' }) : img;
+        if (ext === 'jpg' || ext === 'jpeg') {
+          return `data:image/jpeg;base64,${out.toJPEG(90).toString('base64')}`;
+        }
+        return `data:image/png;base64,${out.toPNG().toString('base64')}`;
+      }
+    } catch (e) { /* on retombe sur le fichier brut */ }
+
+    const mimeType = `image/${ext === 'jpg' ? 'jpeg' : ext}`;
+    return `data:${mimeType};base64,${fs.readFileSync(filePath).toString('base64')}`;
+  } finally {
+    if (wasPreviewVisible && previewWindow && !previewWindow.isDestroyed()) previewWindow.showInactive();
+  }
 });
 
 ipcMain.on('open-external', (event, url) => {
