@@ -1,6 +1,6 @@
 # Adri1 Overlay — téléchargement
 
-[**Télécharger Adri1 Overlay pour Windows (64 bits)**](./Adri1%Overlay%Setup&4.0.0.exe?raw=true)
+[**Télécharger Adri1 Overlay pour Windows (64 bits)**](https://raw.githubusercontent.com/Adri1rmp/Adri1_overlay_RL/main/download/Adri1%20Overlay%20Setup%204.0.0.exe)
 
 ## Installation
 
